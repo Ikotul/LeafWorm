@@ -24,6 +24,9 @@ const START_LEN = 4;
 const RESPAWN_DELAY_MS = 2000;
 const SPAWN_WAIT_MS = 3000;  // a new worm waits this long (or until a key press) before moving
 const LEAF_POINTS = 10;
+const LEAVES_PER_EXTRA = 5;  // every 5 leaves eaten, one more leaf grows on the board
+const MAX_EXTRA_LEAVES = 12;
+const BONUS_LEAF_MS = 20000;  // golden leaves from dead worms wither after this long
 const KILL_POINTS = 25;
 
 const COLORS = [
@@ -50,6 +53,7 @@ let leaves = [];
 let poisons = [];
 let events = [];           // kill feed / messages for the next broadcast
 let nextId = 1;
+let leavesEaten = 0;       // since the arena was last empty
 
 const key = (x, y) => x + ',' + y;
 
@@ -81,14 +85,20 @@ function randomFreeCell(minHeadDist = 0) {
   return null;
 }
 
-function targetLeaves() { return 3 + players.size; }
+function extraLeaves() { return Math.min(MAX_EXTRA_LEAVES, Math.floor(leavesEaten / LEAVES_PER_EXTRA)); }
+function targetLeaves() { return 3 + players.size + extraLeaves(); }
 function targetPoisons() { return 5 + players.size * 2; }
 
 function refillItems() {
-  while (leaves.length < targetLeaves()) {
+  // golden leaves left by dead worms wither, and do not count towards the normal leaves
+  const now = Date.now();
+  leaves = leaves.filter(l => !l.bonus || l.expires > now);
+  let regular = leaves.filter(l => !l.bonus).length;
+  while (regular < targetLeaves()) {
     const c = randomFreeCell(2);
     if (!c) break;
     leaves.push({ ...c, a: Math.round(Math.random() * 628) / 100 });
+    regular++;
   }
   while (poisons.length < targetPoisons()) {
     const c = randomFreeCell(6);
@@ -156,7 +166,7 @@ function kill(p, reason, killer) {
   // the dead worm's body turns into leaves (every other segment)
   p.body.forEach((c, i) => {
     if (i % 2 === 0 && c.x >= 0 && c.y >= 0 && c.x < COLS && c.y < ROWS) {
-      leaves.push({ x: c.x, y: c.y, a: Math.round(Math.random() * 628) / 100, bonus: true });
+      leaves.push({ x: c.x, y: c.y, a: Math.round(Math.random() * 628) / 100, bonus: true, expires: Date.now() + BONUS_LEAF_MS });
     }
   });
   p.deathAt = { x: p.body[0].x, y: p.body[0].y };
@@ -234,6 +244,9 @@ function tick() {
       p.grow += 1;
       p.score += LEAF_POINTS;
       events.push({ type: 'eat', id: p.id, x: m.nh.x, y: m.nh.y });
+      const before = extraLeaves();
+      leavesEaten++;
+      if (extraLeaves() > before) events.push({ type: 'grow', count: targetLeaves() });
     }
     if (p.grow > 0) p.grow--; else p.body.pop();
     p.best = Math.max(p.best, p.score);
@@ -349,6 +362,7 @@ function onClose(conn) {
   if (!p) return;
   if (p.alive) kill(p, 'left the game');
   players.delete(p.id);
+  if (players.size === 0) leavesEaten = 0;
   events.push({ type: 'leave', name: p.name });
   log(`${p.name} left (${players.size}/${MAX_PLAYERS})`);
 }

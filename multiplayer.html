@@ -331,6 +331,8 @@
           lastDeath = ev;
           wantRespawnSent = false;
         }
+      } else if (ev.type === 'grow') {
+        addFeed(`🌱 Lots of leaves eaten, more are growing (${ev.count} on the board)`);
       } else if (ev.type === 'join') {
         addFeed(`👋 <b>${esc(ev.name)}</b> joined`);
       } else if (ev.type === 'leave') {

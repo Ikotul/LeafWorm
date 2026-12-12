@@ -28,7 +28,9 @@ Stop the server with `Ctrl+C`.
 ### Rules
 
 - Steer with the arrow keys or W A S D.
-- Leaf: +1 length, +10 points. When a worm dies, its body turns into golden leaves.
+- Leaf: +1 length, +10 points. Every 5 leaves eaten, one more leaf grows on the board
+  (up to 12 extra; in single player up to 6 leaves at once).
+- When a worm dies, its body turns into golden leaves that wither after 20 seconds.
 - Poison mushroom, wall or your own tail: you die.
 - **If your head hits another worm, you die.** The other worm survives and gets +25 points.
 - Two heads entering the same cell: both worms die.
