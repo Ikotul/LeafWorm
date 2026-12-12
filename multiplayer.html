@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Leaf Worm Arena</title>
+<style>
+  :root {
+    --bg: #10241a;
+    --panel: #183526;
+    --panel2: #1f4330;
+    --text: #e8f5e9;
+    --muted: #9cc5a8;
+    --accent: #7ed957;
+    --danger: #e070f0;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    padding: 16px;
+    background: radial-gradient(circle at top, #1f4a33, var(--bg) 70%);
+    color: var(--text);
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+  }
+  h1 {
+    margin: 0;
+    font-size: 1.9rem;
+    color: var(--accent);
+    text-shadow: 0 2px 0 #0a1a12;
+  }
+  .layout {
+    display: flex;
+    gap: 16px;
+    align-items: flex-start;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .stage { position: relative; }
+  canvas {
+    display: block;
+    width: min(800px, 94vw, calc((100vh - 120px) * 4 / 3));
+    height: auto;
+    border-radius: 14px;
+    box-shadow: 0 10px 30px rgba(0,0,0,.5), 0 0 0 4px #2c5a3f;
+  }
+  .overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    text-align: center;
+    background: rgba(10, 26, 18, .8);
+    border-radius: 14px;
+    padding: 20px;
+  }
+  .overlay.hidden { display: none; }
+  .overlay.soft { background: rgba(10, 26, 18, .45); pointer-events: none; }
+  .overlay h2 { margin: 0; font-size: 2.1rem; color: var(--accent); }
+  .overlay p { margin: 0; color: var(--muted); line-height: 1.5; }
+  .legend { display: flex; gap: 20px; flex-wrap: wrap; justify-content: center; }
+  .legend span { display: flex; align-items: center; gap: 6px; }
+  .dot { width: 14px; height: 14px; border-radius: 50%; display: inline-block; }
+  kbd {
+    background: #2c5a3f;
+    border-radius: 5px;
+    padding: 1px 7px;
+    font-family: inherit;
+    color: var(--text);
+    border-bottom: 2px solid #0f2418;
+  }
+  input {
+    font: inherit;
+    font-size: 1.1rem;
+    padding: 9px 14px;
+    border-radius: 999px;
+    border: 2px solid #2c5a3f;
+    background: #0f2418;
+    color: var(--text);
+    text-align: center;
+    width: 230px;
+    outline: none;
+  }
+  input:focus { border-color: var(--accent); }
+  button {
+    font: inherit;
+    font-weight: 600;
+    font-size: 1.1rem;
+    padding: 10px 28px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--accent);
+    color: #10241a;
+    cursor: pointer;
+    box-shadow: 0 4px 0 #4e9a32;
+  }
+  button:active { transform: translateY(2px); box-shadow: 0 2px 0 #4e9a32; }
+  button:disabled { opacity: .5; cursor: default; }
+  .side {
+    width: 250px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .card {
+    background: var(--panel);
+    border-radius: 14px;
+    padding: 12px 14px;
+    box-shadow: 0 4px 14px rgba(0,0,0,.35);
+  }
+  .card h3 {
+    margin: 0 0 8px;
+    font-size: .85rem;
+    text-transform: uppercase;
+    letter-spacing: .08em;
+    color: var(--muted);
+  }
+  .row {
+    display: grid;
+    grid-template-columns: 16px 1fr auto;
+    gap: 8px;
+    align-items: center;
+    padding: 5px 6px;
+    border-radius: 8px;
+    font-size: .95rem;
+  }
+  .row.me { background: var(--panel2); }
+  .row.dead { opacity: .5; }
+  .row .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row .stats { color: var(--muted); font-size: .8rem; text-align: right; }
+  .row .stats b { color: var(--text); font-size: .95rem; }
+  .feed { font-size: .85rem; color: var(--muted); display: flex; flex-direction: column; gap: 4px; min-height: 60px; }
+  .feed div { animation: fade 8s forwards; }
+  .feed b { color: var(--text); }
+  @keyframes fade { 0%, 75% { opacity: 1; } 100% { opacity: .25; } }
+  .status { font-size: .85rem; color: var(--muted); }
+  .status.bad { color: #ff9a9a; }
+  .help { color: var(--muted); font-size: .85rem; line-height: 1.6; }
+</style>
+</head>
+<body>
+  <h1>🍃 Leaf Worm Arena</h1>
+  <div class="layout">
+    <div class="stage">
+      <canvas id="game" width="800" height="600"></canvas>
+
+      <div class="overlay" id="joinOverlay">
+        <h2>Leaf Worm Arena</h2>
+        <p>Eat leaves to grow. Avoid poison, walls and other worms:<br>
+           if <b>your head</b> hits another worm, <b>you</b> die.</p>
+        <div class="legend">
+          <span><i class="dot" style="background:#9be35f"></i> Leaf: +1 length, +10</span>
+          <span><i class="dot" style="background:#c04dd8"></i> Poison: death</span>
+          <span>💥 Making someone crash into you: +25</span>
+        </div>
+        <input id="nameInput" maxlength="14" placeholder="Your name" autocomplete="off">
+        <button id="joinBtn">Join game</button>
+        <p class="status" id="joinStatus"></p>
+      </div>
+
+      <div class="overlay soft hidden" id="deadOverlay">
+        <h2 id="deadTitle">You died</h2>
+        <p id="deadText"></p>
+        <p id="respawnText"></p>
+      </div>
+    </div>
+
+    <div class="side">
+      <div class="card">
+        <h3>Players <span id="playerCount"></span></h3>
+        <div id="board"></div>
+      </div>
+      <div class="card">
+        <h3>What's happening</h3>
+        <div class="feed" id="feed"></div>
+      </div>
+      <div class="card help">
+        Steer: <kbd>←</kbd><kbd>↑</kbd><kbd>→</kbd><kbd>↓</kbd> or <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><br>
+        Respawn: <kbd>Enter</kbd> or <kbd>Space</kbd><br>
+        Your worm has a white glow.
+        <div class="status" id="connStatus">Connecting…</div>
+      </div>
+    </div>
+  </div>
+
+<script>
+(() => {
+  const CELL = 20;
+  let COLS = 40, ROWS = 30;
+
+  const canvas = document.getElementById('game');
+  const ctx = canvas.getContext('2d');
+  const joinOverlay = document.getElementById('joinOverlay');
+  const deadOverlay = document.getElementById('deadOverlay');
+  const nameInput = document.getElementById('nameInput');
+  const joinBtn = document.getElementById('joinBtn');
+  const joinStatus = document.getElementById('joinStatus');
+  const connStatus = document.getElementById('connStatus');
+  const boardEl = document.getElementById('board');
+  const feedEl = document.getElementById('feed');
+  const playerCount = document.getElementById('playerCount');
+
+  let ws = null;
+  let myId = null;
+  let state = null;
+  let prevState = null;
+  let particles = [];
+  let lastDeath = null;
+  let wantRespawnSent = false;
+
+  try { nameInput.value = localStorage.getItem('leafWormName') || ''; } catch (e) {}
+
+  // ---------- connection ----------
+  function connect() {
+    if (location.protocol === 'file:') {
+      connStatus.textContent = 'Open this page through the server: run "node server.js" and visit http://localhost:8080';
+      connStatus.classList.add('bad');
+      joinStatus.textContent = 'Not connected to a server.';
+      joinBtn.disabled = true;
+      return;
+    }
+    ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
+    ws.onopen = () => {
+      connStatus.textContent = 'Connected to ' + location.host;
+      connStatus.classList.remove('bad');
+      joinBtn.disabled = false;
+      joinStatus.textContent = '';
+    };
+    ws.onclose = () => {
+      connStatus.textContent = 'Disconnected. Reconnecting…';
+      connStatus.classList.add('bad');
+      myId = null;
+      joinOverlay.classList.remove('hidden');
+      deadOverlay.classList.add('hidden');
+      joinBtn.disabled = true;
+      joinStatus.textContent = 'Lost connection to the server.';
+      setTimeout(connect, 1500);
+    };
+    ws.onmessage = (e) => {
+      const m = JSON.parse(e.data);
+      if (m.t === 'welcome') {
+        myId = m.id;
+        COLS = m.cols; ROWS = m.rows;
+        canvas.width = COLS * CELL;
+        canvas.height = ROWS * CELL;
+        joinOverlay.classList.add('hidden');
+      } else if (m.t === 'full') {
+        joinStatus.textContent = `The game is full (${m.max} players). You are watching, try again later.`;
+        joinBtn.disabled = false;
+      } else if (m.t === 'state') {
+        prevState = state;
+        state = m;
+        handleEvents(m.events);
+        renderSidebar();
+        updateDeadOverlay();
+      }
+    };
+  }
+
+  function send(obj) {
+    if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj));
+  }
+
+  function join() {
+    const name = nameInput.value.trim();
+    try { localStorage.setItem('leafWormName', name); } catch (e) {}
+    joinBtn.disabled = true;
+    send({ t: 'join', name });
+  }
+  joinBtn.addEventListener('click', join);
+  nameInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') join(); });
+
+  // ---------- input ----------
+  const KEYS = {
+    ArrowUp: 'up', KeyW: 'up',
+    ArrowDown: 'down', KeyS: 'down',
+    ArrowLeft: 'left', KeyA: 'left',
+    ArrowRight: 'right', KeyD: 'right',
+  };
+  document.addEventListener('keydown', (e) => {
+    if (document.activeElement === nameInput) return;
+    if (myId === null) return;
+    if (KEYS[e.code]) {
+      e.preventDefault();
+      send({ t: 'dir', d: KEYS[e.code] });
+    } else if (e.code === 'Enter' || e.code === 'Space' || e.code === 'NumpadEnter') {
+      e.preventDefault();
+      const me = myWorm();
+      if (me && !me.alive) { send({ t: 'respawn' }); wantRespawnSent = true; }
+    }
+  });
+
+  function myWorm() {
+    return state ? state.worms.find(w => w.id === myId) : null;
+  }
+
+  // ---------- events & sidebar ----------
+  function addFeed(html) {
+    const d = document.createElement('div');
+    d.innerHTML = html;
+    feedEl.prepend(d);
+    while (feedEl.children.length > 6) feedEl.lastChild.remove();
+  }
+
+  const esc = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+  function hueOf(id) {
+    const w = state && state.worms.find(w => w.id === id) || prevState && prevState.worms.find(w => w.id === id);
+    return w ? w.hue : 100;
+  }
+
+  function handleEvents(events) {
+    for (const ev of events || []) {
+      if (ev.type === 'eat') {
+        burst(ev.x, ev.y, '#9be35f', 12);
+      } else if (ev.type === 'death') {
+        const pw = prevState && prevState.worms.find(w => w.id === ev.id);
+        if (pw && pw.body.length) {
+          const [x, y] = pw.body[0];
+          burst(x, y, `hsl(${pw.hue},90%,60%)`, 26);
+        }
+        addFeed(`💀 <b>${esc(ev.name)}</b> ${esc(ev.reason)}`);
+        if (ev.id === myId) {
+          lastDeath = ev;
+          wantRespawnSent = false;
+        }
+      } else if (ev.type === 'join') {
+        addFeed(`👋 <b>${esc(ev.name)}</b> joined`);
+      } else if (ev.type === 'leave') {
+        addFeed(`🚪 <b>${esc(ev.name)}</b> left`);
+      }
+    }
+  }
+
+  function renderSidebar() {
+    const worms = [...state.worms].sort((a, b) => b.score - a.score || b.body.length - a.body.length);
+    playerCount.textContent = `(${worms.length}/8)`;
+    boardEl.innerHTML = worms.map(w => `
+      <div class="row ${w.id === myId ? 'me' : ''} ${w.alive ? '' : 'dead'}">
+        <i class="dot" style="background:hsl(${w.hue},85%,58%)"></i>
+        <span class="name">${esc(w.name)}${w.id === myId ? ' (you)' : ''}${w.alive ? '' : ' 💀'}</span>
+        <span class="stats"><b>${w.score}</b> · ${w.body.length || '–'} long<br>best ${w.best} · ${w.kills} kills</span>
+      </div>`).join('') || '<div class="status">Nobody is playing yet.</div>';
+  }
+
+  function updateDeadOverlay() {
+    const me = myWorm();
+    if (!me || me.alive) {
+      deadOverlay.classList.add('hidden');
+      return;
+    }
+    deadOverlay.classList.remove('hidden');
+    document.getElementById('deadTitle').textContent = 'You died';
+    document.getElementById('deadText').textContent = lastDeath ? 'Your worm ' + lastDeath.reason + '.' : '';
+    const secs = Math.ceil(me.respawnIn / 1000);
+    document.getElementById('respawnText').innerHTML = wantRespawnSent
+      ? (secs > 0 ? `Respawning in ${secs}…` : 'Respawning…')
+      : (secs > 0 ? `Respawn available in ${secs}… press <kbd>Enter</kbd>` : 'Press <kbd>Enter</kbd> or <kbd>Space</kbd> to respawn');
+  }
+
+  // ---------- drawing ----------
+  function burst(x, y, color, n) {
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const s = 1 + Math.random() * 2.5;
+      particles.push({ x: (x + .5) * CELL, y: (y + .5) * CELL, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 1, color });
+    }
+  }
+
+  function drawBoard() {
+    for (let y = 0; y < ROWS; y++) {
+      for (let x = 0; x < COLS; x++) {
+        ctx.fillStyle = (x + y) % 2 ? '#1d4430' : '#214b35';
+        ctx.fillRect(x * CELL, y * CELL, CELL, CELL);
+      }
+    }
+  }
+
+  function drawLeaf(x, y, angle, bonus, t) {
+    const cx = (x + .5) * CELL, cy = (y + .5) * CELL;
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(angle + Math.sin(t / 300 + x) * 0.15);
+    const s = (bonus ? 0.85 : 1) * (1 + Math.sin(t / 220 + y) * 0.07);
+    ctx.scale(s, s);
+    ctx.shadowColor = bonus ? 'rgba(255,220,120,.8)' : 'rgba(230,255,120,.9)';
+    ctx.shadowBlur = 12;
+    const g = ctx.createLinearGradient(-9, 0, 9, 0);
+    g.addColorStop(0, bonus ? '#ffe98a' : '#eaff8a');
+    g.addColorStop(1, bonus ? '#c9a83a' : '#5fd13f');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(-9, 0);
+    ctx.quadraticCurveTo(0, -8, 9, 0);
+    ctx.quadraticCurveTo(0, 8, -9, 0);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = bonus ? '#8a6d1e' : '#2a7a1e';
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.moveTo(-9, 0); ctx.lineTo(8, 0);
+    for (let i = -4; i <= 4; i += 4) {
+      ctx.moveTo(i, 0); ctx.lineTo(i + 3, -3);
+      ctx.moveTo(i, 0); ctx.lineTo(i + 3, 3);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawPoison(x, y, t) {
+    const cx = (x + .5) * CELL, cy = (y + .5) * CELL;
+    const pulse = 0.85 * (1 + Math.sin(t / 250 + x * 3 + y) * 0.06);
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(pulse, pulse);
+    ctx.fillStyle = '#efe3f2';
+    ctx.fillRect(-3, 0, 6, 9);
+    ctx.shadowColor = 'rgba(192,77,216,.8)';
+    ctx.shadowBlur = 10;
+    const g = ctx.createRadialGradient(-3, -5, 1, 0, 0, 12);
+    g.addColorStop(0, '#f08cff');
+    g.addColorStop(1, '#8a1fa3');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.ellipse(0, 1, 11, 9, 0, Math.PI, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = '#ffe9ff';
+    [[-5, -3, 2], [2, -5, 1.6], [5, -1, 1.4], [-1, -1, 1.2]].forEach(([sx, sy, r]) => {
+      ctx.beginPath(); ctx.arc(sx, sy, r, 0, Math.PI * 2); ctx.fill();
+    });
+    ctx.restore();
+  }
+
+  const DIRV = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+
+  function drawWorm(w, t) {
+    const body = w.body;
+    const n = body.length;
+    if (!n) return;
+    const isMe = w.id === myId;
+    ctx.globalAlpha = w.waiting ? 0.55 + 0.45 * Math.sin(t / 120) : 1;
+    if (isMe) {
+      ctx.save();
+      ctx.shadowColor = 'rgba(255,255,255,.9)';
+      ctx.shadowBlur = 14;
+    }
+    for (let i = n - 1; i >= 0; i--) {
+      const [x, y] = body[i];
+      const cx = (x + .5) * CELL, cy = (y + .5) * CELL;
+      const f = i / Math.max(1, n - 1);
+      const r = CELL * (0.48 - f * 0.12);
+      ctx.fillStyle = `hsl(${w.hue + f * 25}, 85%, ${60 - f * 14}%)`;
+      ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+      if (i < n - 1) {
+        const [nx, ny] = body[i + 1];
+        ctx.strokeStyle = ctx.fillStyle;
+        ctx.lineWidth = r * 1.8;
+        ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo((nx + .5) * CELL, (ny + .5) * CELL); ctx.stroke();
+      }
+      if (i > 0 && i % 2 === 0) {
+        ctx.strokeStyle = 'rgba(0,0,0,.18)';
+        ctx.lineWidth = 1.3;
+        ctx.beginPath(); ctx.arc(cx, cy, r * 0.72, 0, Math.PI * 2); ctx.stroke();
+      }
+    }
+    if (isMe) ctx.restore();
+
+    // face
+    const [hx0, hy0] = body[0];
+    const hx = (hx0 + .5) * CELL, hy = (hy0 + .5) * CELL;
+    const [dx, dy] = DIRV[w.dir] || [1, 0];
+    const px = -dy, py = dx;
+    [-1, 1].forEach(side => {
+      const x = hx + dx * 3.5 + px * 4.5 * side, y = hy + dy * 3.5 + py * 4.5 * side;
+      ctx.fillStyle = '#fff';
+      ctx.beginPath(); ctx.arc(x, y, 3.2, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#1a1a1a';
+      ctx.beginPath(); ctx.arc(x + dx * 1.2, y + dy * 1.2, 1.7, 0, Math.PI * 2); ctx.fill();
+    });
+
+    // name tag
+    ctx.font = '600 12px "Segoe UI", system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    const label = w.name;
+    const tw = ctx.measureText(label).width + 10;
+    let ty = hy - CELL * 0.95;
+    if (ty < 10) ty = hy + CELL * 1.05;
+    const tx = Math.min(Math.max(hx, tw / 2 + 2), canvas.width - tw / 2 - 2);
+    ctx.fillStyle = 'rgba(10,26,18,.7)';
+    ctx.beginPath();
+    ctx.roundRect(tx - tw / 2, ty - 9, tw, 16, 8);
+    ctx.fill();
+    ctx.fillStyle = `hsl(${w.hue}, 90%, 72%)`;
+    ctx.fillText(label, tx, ty + 3);
+    ctx.globalAlpha = 1;
+  }
+
+  function drawWaitHint(me) {
+    const secs = Math.ceil(me.waiting / 1000);
+    const text = `Ready? Press an arrow key to go! (auto-start in ${secs})`;
+    ctx.font = '700 18px "Segoe UI", system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    const w = ctx.measureText(text).width + 30;
+    ctx.fillStyle = 'rgba(10,26,18,.8)';
+    ctx.beginPath();
+    ctx.roundRect(canvas.width / 2 - w / 2, 16, w, 34, 17);
+    ctx.fill();
+    ctx.fillStyle = '#e8f5e9';
+    ctx.fillText(text, canvas.width / 2, 39);
+  }
+
+  function drawParticles() {
+    particles = particles.filter(p => p.life > 0);
+    for (const p of particles) {
+      p.x += p.vx; p.y += p.vy;
+      p.vx *= 0.94; p.vy *= 0.94;
+      p.life -= 0.03;
+      ctx.globalAlpha = Math.max(0, p.life);
+      ctx.fillStyle = p.color;
+      ctx.beginPath(); ctx.arc(p.x, p.y, 3 * p.life + 1, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function frame(t) {
+    drawBoard();
+    if (state) {
+      state.poisons.forEach(([x, y]) => drawPoison(x, y, t));
+      state.leaves.forEach(([x, y, a, b]) => drawLeaf(x, y, a, b, t));
+      // others first, my worm on top
+      state.worms.filter(w => w.alive && w.id !== myId).forEach(w => drawWorm(w, t));
+      const me = myWorm();
+      if (me && me.alive) drawWorm(me, t);
+      drawParticles();
+      if (me && me.alive && me.waiting) drawWaitHint(me);
+    } else {
+      drawParticles();
+    }
+    requestAnimationFrame(frame);
+  }
+
+  connect();
+  requestAnimationFrame(frame);
+  nameInput.focus();
+})();
+</script>
+</body>
+</html>
